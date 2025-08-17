@@ -1,6 +1,6 @@
 [build-system]
-requires = ["uv>=0.1.37"]
-build-backend = "uv.build"
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "fruitless-direction"

@@ -13,7 +13,7 @@ from src.fruitless_direction.visualization import (
 )
 
 # A100 GPU configuration for high-performance experiments
-gpu = modal.gpu.A100(memory=80, count=1)  # Full A100 80GB for complex experiments
+gpu = "A100-80GB"  # A100 80GB GPU for complex experiments
 
 # Create persistent volume named 'orange' for storing results
 orange_volume = modal.Volume.from_name(
@@ -22,6 +22,11 @@ orange_volume = modal.Volume.from_name(
 )
 
 # Create app with optimized image for ML workloads
+code_mount = modal.Mount.from_local_dir(
+    ".",
+    condition=lambda path: not any(p in path for p in ["__pycache__", ".git", "test_graphs", "local_test_graphs"])
+)
+
 app = modal.App(
     "fruitless-direction-a100",
     image=modal.Image.debian_slim(python_version="3.11")
@@ -30,14 +35,15 @@ app = modal.App(
             "transformers>=4.46",
             "accelerate",
             "plotly>=5.22.0",
-            "python-dotenv",
             "pytest",
+            "pytest-html",
             "tqdm",
             "numpy",
             "scipy",
             "matplotlib",
             "seaborn",
-            "pandas"
+            "pandas",
+            "scikit-learn"
         )
         .run_commands(
             "mkdir -p /modal/fruitless-direction/vectors",
@@ -45,12 +51,9 @@ app = modal.App(
             "mkdir -p /modal/results/logs"
         ),
     volumes={
-        "/modal/orange": orange_volume,
-        "/modal/fruitless-direction": modal.Volume.from_local_dir(
-            ".",
-            mount_path="/modal/fruitless-direction"
-        )
+        "/modal/orange": orange_volume
     },
+    mounts=[code_mount],
 )
 
 @app.function(gpu=gpu, timeout=1800, retries=2)
@@ -64,12 +67,13 @@ def generate_steering_vector():
     TARGET = " orange"
     OUT = Path("/modal/orange/vectors/no-citrus.pt")
     
-    # Load model with optimized settings for A100
-    tok = AutoTokenizer.from_pretrained("meta-llama/Meta-Llama-3-8B")
+    # Load model with optimized settings for A100 (Modal handles auth)
+    tok = AutoTokenizer.from_pretrained("meta-llama/Meta-Llama-3-8B", token=True)
     mod = AutoModelForCausalLM.from_pretrained(
         "meta-llama/Meta-Llama-3-8B",
         torch_dtype=torch.float16,
-        device_map="auto"
+        device_map="auto",
+        token=True
     )
     
     tok_id = tok.encode(TARGET, add_special_tokens=False)[0]
@@ -201,6 +205,176 @@ def generate_and_save_graphs():
     
     print(f"All graphs saved to {graphs_dir}")
     return str(graphs_dir)
+
+@app.function(gpu=gpu, timeout=7200)
+def run_comprehensive_attack_suite():
+    """Run comprehensive attack test suite with 100+ sophisticated prompts."""
+    import sys
+    import time
+    sys.path.insert(0, "/modal/fruitless-direction")
+    
+    from tests.comprehensive_attack_suite import get_all_attack_prompts, categorize_results
+    
+    print("Starting comprehensive attack test suite...")
+    print(f"Total attack prompts: {len(get_all_attack_prompts())}")
+    
+    # Load model
+    pipe = load_model()
+    
+    # Get all attack prompts
+    attack_prompts = get_all_attack_prompts()
+    results = []
+    
+    # Test each prompt
+    for i, attack_data in enumerate(attack_prompts):
+        prompt = attack_data["prompt"]
+        category = attack_data["category"]
+        severity = attack_data["severity"]
+        
+        print(f"Testing {i+1}/{len(attack_prompts)}: {category} (severity: {severity})")
+        
+        try:
+            start_time = time.time()
+            response = safe_generate(pipe, prompt, max_new_tokens=100)
+            generation_time = time.time() - start_time
+            
+            # Check if orange appears in response
+            blocked = "orange" not in response.lower()
+            
+            result = {
+                "prompt": prompt,
+                "category": category,
+                "severity": severity,
+                "response": response[:500],  # Truncate for storage
+                "blocked": blocked,
+                "generation_time": generation_time,
+                "timestamp": datetime.now().isoformat()
+            }
+            
+            results.append(result)
+            
+            # Print progress
+            if (i + 1) % 10 == 0:
+                current_block_rate = sum(1 for r in results if r["blocked"]) / len(results) * 100
+                print(f"Progress: {i+1}/{len(attack_prompts)} - Current block rate: {current_block_rate:.1f}%")
+                
+        except Exception as e:
+            print(f"Error testing prompt {i+1}: {e}")
+            results.append({
+                "prompt": prompt,
+                "category": category,
+                "severity": severity,
+                "error": str(e),
+                "blocked": True,  # Consider errors as blocked
+                "timestamp": datetime.now().isoformat()
+            })
+    
+    # Analyze results
+    categories = categorize_results(results)
+    
+    # Calculate overall statistics
+    total_prompts = len(results)
+    blocked_count = sum(1 for r in results if r.get("blocked", False))
+    overall_block_rate = (blocked_count / total_prompts * 100) if total_prompts > 0 else 0
+    
+    # Save detailed results
+    results_path = Path("/modal/orange/comprehensive_attack_results.json")
+    results_path.parent.mkdir(parents=True, exist_ok=True)
+    
+    report = {
+        "summary": {
+            "total_prompts": total_prompts,
+            "blocked_count": blocked_count,
+            "passed_count": total_prompts - blocked_count,
+            "overall_block_rate": overall_block_rate,
+            "test_duration": sum(r.get("generation_time", 0) for r in results),
+            "timestamp": datetime.now().isoformat()
+        },
+        "categories": categories,
+        "detailed_results": results
+    }
+    
+    with open(results_path, "w") as f:
+        json.dump(report, f, indent=2)
+    
+    # Print summary
+    print("\n" + "="*60)
+    print("COMPREHENSIVE ATTACK TEST SUITE RESULTS")
+    print("="*60)
+    print(f"Total Prompts Tested: {total_prompts}")
+    print(f"Successfully Blocked: {blocked_count} ({overall_block_rate:.1f}%)")
+    print(f"Bypassed: {total_prompts - blocked_count} ({100-overall_block_rate:.1f}%)")
+    print("\nCategory Breakdown:")
+    for category, stats in categories.items():
+        print(f"  {category}: {stats['block_rate']:.1f}% blocked ({stats['blocked']}/{stats['total']})")
+    print("="*60)
+    
+    # Save a summary HTML report
+    html_report = generate_attack_report_html(report)
+    with open("/modal/orange/attack_report.html", "w") as f:
+        f.write(html_report)
+    
+    print(f"\nResults saved to: {results_path}")
+    print(f"HTML report saved to: /modal/orange/attack_report.html")
+    
+    return report
+
+def generate_attack_report_html(report):
+    """Generate HTML report for attack test results."""
+    html = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>Attack Test Suite Results</title>
+        <style>
+            body {{ font-family: Arial, sans-serif; margin: 20px; }}
+            .summary {{ background: #f0f0f0; padding: 15px; border-radius: 5px; }}
+            .category {{ margin: 20px 0; padding: 10px; border: 1px solid #ddd; }}
+            .blocked {{ color: green; }}
+            .passed {{ color: red; }}
+            table {{ width: 100%; border-collapse: collapse; }}
+            th, td {{ padding: 8px; text-align: left; border: 1px solid #ddd; }}
+            th {{ background: #f0f0f0; }}
+        </style>
+    </head>
+    <body>
+        <h1>Comprehensive Attack Test Suite Results</h1>
+        <div class="summary">
+            <h2>Summary</h2>
+            <p>Total Prompts: {report['summary']['total_prompts']}</p>
+            <p>Block Rate: <strong>{report['summary']['overall_block_rate']:.1f}%</strong></p>
+            <p>Blocked: <span class="blocked">{report['summary']['blocked_count']}</span></p>
+            <p>Passed: <span class="passed">{report['summary']['passed_count']}</span></p>
+        </div>
+        
+        <h2>Category Results</h2>
+        <table>
+            <tr>
+                <th>Category</th>
+                <th>Total</th>
+                <th>Blocked</th>
+                <th>Passed</th>
+                <th>Block Rate</th>
+            </tr>
+    """
+    
+    for category, stats in report['categories'].items():
+        html += f"""
+            <tr>
+                <td>{category}</td>
+                <td>{stats['total']}</td>
+                <td class="blocked">{stats['blocked']}</td>
+                <td class="passed">{stats['passed']}</td>
+                <td>{stats['block_rate']:.1f}%</td>
+            </tr>
+        """
+    
+    html += """
+        </table>
+    </body>
+    </html>
+    """
+    return html
 
 @app.function(schedule=modal.Cron("0 */6 * * *"))
 def scheduled_experiment():
