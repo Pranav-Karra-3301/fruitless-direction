@@ -14,9 +14,16 @@ dependencies = [
   "python-dotenv",
   "pytest",
   "pytest-asyncio",
+  "pytest-html",
   "black",
   "ruff",
-  "tqdm"
+  "tqdm",
+  "numpy",
+  "scipy",
+  "matplotlib",
+  "seaborn",
+  "pandas",
+  "scikit-learn"
 ]
 
 [tool.black]

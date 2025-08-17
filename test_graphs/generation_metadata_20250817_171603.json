@@ -1,0 +1,22 @@
+{
+  "timestamp": "20250817_171603",
+  "model": "mock_data",
+  "output_directory": "test_graphs",
+  "files_generated": 11,
+  "mock_data_used": true,
+  "steering_vector_shape": [
+    4096
+  ],
+  "embeddings_shape": [
+    1000,
+    4096
+  ],
+  "attack_tests_run": 200,
+  "performance_metrics_collected": [
+    "latency",
+    "memory_usage",
+    "gpu_utilization",
+    "temperature",
+    "power"
+  ]
+}

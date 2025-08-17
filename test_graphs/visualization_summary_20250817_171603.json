@@ -1,0 +1,16 @@
+{
+  "timestamp": "20250817_171603",
+  "generated_at": "2025-08-17T17:16:09.719720",
+  "saved_files": {
+    "steering_visualization": "test_graphs/steering_vector_20250817_171603.html",
+    "cosine_similarity": "test_graphs/cosine_similarity_20250817_171603.html",
+    "logprob_heatmap": "test_graphs/logprob_heatmap_20250817_171603.html",
+    "attack_resistance": "test_graphs/attack_resistance_20250817_171603.html",
+    "performance_dashboard": "test_graphs/performance_dashboard_20250817_171603.html"
+  },
+  "results_summary": {
+    "total_prompts": 0,
+    "steering_applied": true,
+    "gpu": "A100-80GB"
+  }
+}
