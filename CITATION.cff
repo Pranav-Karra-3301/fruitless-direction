@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "fruitless-direction: activation steering to suppress a target token in Llama 3 8B"
+abstract: >-
+  A lightweight, reversible vector-steering demo for Llama 3 8B that subtracts a
+  target-token direction from the residual stream at inference time, biasing the
+  model away from generating a banned token while staying helpful.
+type: software
+authors:
+  - family-names: Karra
+    given-names: Pranav
+    website: "https://pranavkarra.me"
+repository-code: "https://github.com/Pranav-Karra-3301/fruitless-direction"
+url: "https://pranavkarra.me"
+keywords:
+  - interpretability
+  - activation-steering
+  - llama-3
+  - language-models
